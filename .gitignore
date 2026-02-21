@@ -1,0 +1,32 @@
+# ===== ENV =====
+.venv/
+.env
+
+# ===== DATA (keep repo light) =====
+data/raw/
+data/interim/
+data/processed/
+*.csv
+*.parquet
+*.zip
+
+# ===== OUTPUTS / ARTIFACTS =====
+outputs/
+models/
+artifacts/
+
+# Keep nice reports (optional)
+!reports/figures/
+!reports/figures/**
+!reports/tables/
+!reports/tables/**
+
+# ===== PYTHON JUNK =====
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# ===== IDE / OS =====
+.vscode/
+.DS_Store
+Thumbs.db
