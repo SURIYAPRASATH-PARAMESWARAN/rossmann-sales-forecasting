@@ -1,32 +1,24 @@
-# ===== ENV =====
-.venv/
+# Data — never commit raw data to GitHub
+data/raw/
+data/processed/
+
+# CatBoost training artifacts
+catboost_info/
+
+# Reports output — generated files, not source
+reports/figures/
+reports/tables/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
 .env
 
-# ===== DATA (keep repo light) =====
-data/raw/
-data/interim/
-data/processed/
-*.csv
-*.parquet
-*.zip
+# Virtual environment
+venv/
+.venv/
 
-# ===== OUTPUTS / ARTIFACTS =====
-outputs/
-models/
-artifacts/
-
-# Keep nice reports (optional)
-!reports/figures/
-!reports/figures/**
-!reports/tables/
-!reports/tables/**
-
-# ===== PYTHON JUNK =====
-__pycache__/
-*.pyc
-.ipynb_checkpoints/
-
-# ===== IDE / OS =====
+# IDE
 .vscode/
-.DS_Store
-Thumbs.db
+.idea/

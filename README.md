@@ -1,161 +1,157 @@
-# Rossmann Sales Forecasting (Time Series)
+# Rossmann Sales Forecasting — 2026 Edition
 
-Forecast total daily sales for Rossmann stores using classical time-series modeling and strong baselines.
-The goal is to understand trend and seasonality, explain anomaly spikes driven by promotions, and evaluate forecasts using proper time-based validation.
-
----
-
-## Problem
-Retail demand is highly seasonal and affected by business actions like promotions.  
-This project builds a forecasting pipeline to:
-- Diagnose trend and weekly seasonality
-- Detect and analyze anomaly spikes
-- Quantify the promotion impact
-- Compare SARIMA vs strong naive baselines
-- Produce actionable business insights and a production monitoring plan
+Forecast total daily Rossmann sales using a modern ML pipeline.
+Upgraded from SARIMA-only to a full **Prophet + Boosting Race + Ensemble** pipeline with data validation, feature engineering, anomaly detection, confidence intervals, and production monitoring.
 
 ---
 
-## Data
-Source: Rossmann Store Sales (train/store)  
-Files used (in `data/raw/`):
-- `train.csv` (daily sales per store)
-- `store.csv` (store metadata)
+## What changed from v1
 
-Target for forecasting:
-- **Total daily sales (aggregated across all open stores)**
-
-Preprocessing choices:
-- Filtered to `Open == 1` before aggregation to avoid closed-day distortions.
-- Aggregated to daily totals: `Date -> sum(Sales)`
-
-Processed output:
-- `data/processed/daily_total_sales.csv`
-
----
-
-## Project Structure
-- `notebooks/` → exploration + modeling workflow
-- `data/raw/` → raw CSV files
-- `data/processed/` → cleaned time series used for modeling
-- `reports/figures/` → saved plots
-- `reports/tables/` → saved tables (EDA + evaluation)
+| Area | Old (v1) | New (2026) |
+|---|---|---|
+| Data loading | pandas `read_csv` | **Polars** (5-10× faster) |
+| Data validation | None | **Pydantic v2** schema checks on raw CSV |
+| Config | Scattered hardcoded values | **Pydantic Settings** singleton + env var overrides |
+| Core model | SARIMA(1,0,1)(1,1,1,7) | **Prophet** (multiplicative seasonality + promo regressor) |
+| Boosting | None | **LightGBM vs XGBoost vs CatBoost race** — auto-selects winner |
+| Ensemble | None | **Average ensemble** of Prophet + boosting winner |
+| Promo handling | Separate EDA only | Regressor in Prophet, lag features in boosting models |
+| Confidence intervals | None | Prophet 95% CI bands, clipped at 0 |
+| Anomaly detection | None | **Flags dates where all models erred >30%** + saves CSV |
+| Baselines | lag-1, lag-7 | lag-1, lag-7, 28-day moving average |
+| Feature engineering | None | 18 features: lags, rolling stats, calendar, trend index |
+| Feature importance | None | **Winner model importance chart** (correct model name) |
+| Production monitoring | Described in README only | **Rolling 14-day RMSE drift plot** generated automatically |
+| Logging | `print()` everywhere | `logging` with timestamps and levels |
 
 ---
 
-## Exploratory Analysis (EDA)
-Key outputs saved to `reports/figures/`:
-- `01_daily_total_sales.png` — total daily sales series
-- `02_weekly_sales.png` — weekly aggregated sales
-- `03_monthly_sales.png` — monthly aggregated sales
+## Results (final run)
 
-Findings:
-- Strong weekly “saw-tooth” pattern typical of retail operations.
-- Multiple large spikes suggesting external events (promotions/holidays).
-- No missing dates after aggregation (see `reports/tables/missing_dates.csv`).
+| Model | RMSE | SMAPE | Notes |
+|---|---|---|---|
+| **Ensemble** | **1.43M** | **25.45%** | Prophet + XGBoost average |
+| XGBoost | 1.29M | 23.97% | Boosting race winner |
+| CatBoost | 1.33M | 24.22% | |
+| LightGBM | 1.46M | 25.93% | |
+| Prophet+Promo | 1.86M | 34.72% | CI coverage: 83.96% |
+| Naive lag-7 | 3.09M | 32.87% | Strong retail baseline |
+| Moving avg 28 | 3.23M | 48.11% | |
+| Naive lag-1 | 4.68M | 67.62% | |
 
----
-
-## Seasonality Decomposition
-Saved plot:
-- `04_decomposition_weekly.png`
-
-Findings:
-- Clear weekly seasonality (period = 7).
-- Residuals show spikes/outliers → motivates anomaly analysis.
+XGBoost won the boosting race on this dataset. CatBoost and LightGBM are competitive — the winner may differ on other data splits or store-level forecasting.
 
 ---
 
-## Anomaly Detection
-Saved outputs:
-- `05_anomaly_spikes.png` — daily series with top 1% spikes highlighted
-- `reports/tables/anomaly_days_top1pct.csv` — anomaly dates
+## Project structure
 
-Interpretation:
-- Spikes cluster around specific periods, consistent with promotions/holiday demand.
-
----
-
-## Promotion Impact (Explaining Spikes)
-Saved outputs:
-- `06_promo_impact.png` — average sales comparison
-- `reports/tables/promo_impact_summary.csv`
-
-Finding:
-- **High promotion days have much higher average sales than low promotion days**, indicating promotions are a major driver of volatility and anomaly spikes.
-
----
-
-## Modeling Approach
-### 1) Classical Model: SARIMA
-Model:
-- `SARIMA(1,0,1)(1,1,1,7)`
-
-Why:
-- ACF/PACF showed strong spikes at lags 7, 14, 21... → weekly seasonality.
-- Seasonal differencing helps capture weekly structure.
-
-Forecasting method:
-- Time-based split (train before 2015-01-01, test after)
-- Fit on train, forecast entire test window
-
-Saved plot:
-- `09_sarima_forecast.png`
+```
+rossmann_2026/
+├── main.py                          # full pipeline entry point
+├── requirements.txt
+├── src/
+│   ├── config/
+│   │   └── settings.py              # all tunable params (Pydantic Settings)
+│   ├── data/
+│   │   └── pipeline.py              # load → validate → feature engineering (Polars)
+│   ├── models/
+│   │   ├── prophet_model.py         # Prophet wrapper (linear growth, promo regressor)
+│   │   ├── lgbm_model.py            # standalone LightGBM wrapper
+│   │   └── boosting_race.py         # LightGBM vs XGBoost vs CatBoost race
+│   ├── evaluation/
+│   │   └── metrics.py               # MAE, RMSE, SMAPE, CI coverage, rolling RMSE
+│   └── viz/
+│       └── plots.py                 # all figures
+├── data/
+│   ├── raw/                         # drop train.csv + store.csv here
+│   └── processed/
+└── reports/
+    ├── figures/
+    └── tables/
+```
 
 ---
 
-## Evaluation (Time-Based)
-A common issue with percentage metrics:
-- **MAPE can explode when actual sales are very small (near-zero denominators)**.
-To avoid misleading results, this project reports:
-- MAE
-- RMSE
-- Filtered MAPE (only when actual > threshold)
-- SMAPE
+## Key outputs
 
-Baseline comparisons:
-- Naive lag-1: `y_t = y_{t-1}`
-- Naive lag-7: `y_t = y_{t-7}` (strong retail weekly baseline)
-
-Saved table:
-- `reports/tables/model_comparison_v1.csv`
-
-Summary:
-- SARIMA improved MAE/RMSE and filtered MAPE compared to both naive baselines.
-- Lag-7 can remain competitive under symmetric percentage metrics due to dominant weekly structure.
+| File | Description |
+|---|---|
+| `reports/figures/01_daily_total_sales.png` | Full daily sales series |
+| `reports/figures/06_promo_impact.png` | High vs low promo day sales comparison |
+| `reports/figures/09_prophet_forecast.png` | Prophet forecast with 95% CI shading |
+| `reports/figures/10_boosting_winner_forecast.png` | Boosting race winner forecast |
+| `reports/figures/11_feature_importance.png` | Winner model top 15 feature importances |
+| `reports/figures/12_rolling_rmse_drift.png` | 14-day rolling RMSE production monitor |
+| `reports/figures/13_ensemble_forecast.png` | Ensemble forecast vs actual |
+| `reports/figures/14_anomaly_flags.png` | Dates flagged where all models erred >30% |
+| `reports/tables/boosting_race.csv` | Full RMSE / SMAPE for all 3 boosting models |
+| `reports/tables/model_comparison.csv` | Final comparison: all models + baselines |
+| `reports/tables/anomaly_flags.csv` | Anomaly dates with actual, forecast, % error |
+| `reports/tables/forecast_vs_actual_test.csv` | Raw predictions for Power BI / reporting |
 
 ---
 
-## Business Impact
-Practical implications:
-- Forecasting weekly demand supports staffing and inventory planning.
-- Promotions strongly affect demand; ignoring promotions leads to forecast errors during spikes.
-- A business-aware forecasting system should track promotional calendars and monitor error during high-promo periods.
+## How to run
+
+```bash
+pip install -r requirements.txt
+# Place train.csv and store.csv in data/raw/
+python main.py
+```
 
 ---
 
-## Production Considerations
-Recommended monitoring + retraining strategy:
-- Track rolling 14-day RMSE/SMAPE.
-- Retrain monthly OR trigger retraining if rolling error increases significantly (e.g., >20% above recent baseline).
-- Log predictions vs actuals daily.
-- Re-check seasonality and drift quarterly.
+## Stack
+
+| Tool | Version | Purpose |
+|---|---|---|
+| Polars | ≥0.20 | Fast data loading and transforms |
+| Pandas | ≥2.2 | Prophet / sklearn interface layer |
+| Pydantic v2 | ≥2.6 | Data schema validation |
+| Pydantic Settings | ≥2.2 | Centralised config with env var overrides |
+| Prophet | ≥1.1.5 | Trend + seasonality + promo regressor |
+| LightGBM | ≥4.3 | Gradient boosting (race contestant) |
+| XGBoost | ≥3.0 | Gradient boosting (race winner on this data) |
+| CatBoost | ≥1.2 | Gradient boosting with native categoricals |
+| scikit-learn | ≥1.4 | Metrics + TimeSeriesSplit |
+| Matplotlib | ≥3.8 | All figures |
+| Seaborn | ≥0.13 | Plot theming |
+| PyArrow | any | Polars → Pandas conversion |
 
 ---
 
-## How to Run
-1. Place `train.csv`, `test.csv`, `store.csv` into `data/raw/`
-2. Run the notebook:
-   - `notebooks/01_eda_build_timeseries.ipynb`
-3. Outputs will be saved automatically into:
-   - `reports/figures/`
-   - `reports/tables/`
-   - `data/processed/`
+## Tuning without touching code
+
+All parameters live in `src/config/settings.py`. Override any of them via environment variables:
+
+```bash
+# Windows PowerShell
+$env:ROSSMANN_DATA__SPLIT_DATE="2014-07-01"
+$env:ROSSMANN_PROPHET__CHANGEPOINT_PRIOR_SCALE="0.1"
+python main.py
+
+# Linux / Mac
+ROSSMANN_DATA__SPLIT_DATE=2014-07-01 python main.py
+```
 
 ---
 
-## Next Extensions (Optional)
-- SARIMAX with promotions as exogenous regressor (expected to improve spike forecasts)
-- Prophet with holiday/regressor support
-- LSTM sequence model comparison
-- Store-level hierarchical forecasting
+## Key findings
+
+- **XGBoost beat LightGBM and CatBoost** on this dataset. Always race models — you can't know the winner in advance.
+- **Ensemble beats Prophet alone** by ~23% RMSE but XGBoost alone is still the single best model because the ensemble is dragged up by Prophet's higher error.
+- **day_of_week is the dominant feature** (0.5 importance) — the weekly retail cycle drives more variance than any lag or rolling feature.
+- **Promotions drive ~2x average daily sales** on high promo days vs low promo days.
+- **30 anomaly dates** flagged where all models erred >30% — these cluster around holiday periods and are worth investigating against the promotional calendar.
+- **Prophet CI coverage = 83.96%** against a target of 95% — slightly underconfident, typical for multiplicative seasonality on aggregated data.
+
+---
+
+## Next extensions
+
+- **SHAP values** — per-prediction explainability for the XGBoost model (`shap.TreeExplainer`, one import away)
+- **TimeSeriesSplit CV** — replace single train/test split with rolling cross-validation for more robust evaluation
+- **Store-level hierarchical forecasting** — run the pipeline per store instead of aggregated
+- **Optuna hyperparameter tuning** — tune XGBoost `max_depth`, `n_estimators`, `learning_rate` automatically
+- **MLflow experiment tracking** — log metrics and artifacts per run for reproducibility
+- **N-HiTS / N-BEATS** — deep learning time series models via `neuralforecast` for long-horizon comparison
